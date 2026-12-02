@@ -100,6 +100,29 @@ def _render_kpis(overview: dict, counts: dict) -> None:
         )
 
 
+def _render_start_here(counts: dict) -> None:
+    open_alerts = counts.get("open_alerts", 0)
+    backlog = counts.get("investigation_backlog", 0)
+    st.subheader("Where to start")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Review statistical signals**")
+        st.caption(
+            f"{format_int(open_alerts)} open alerts · {format_int(backlog)} investigations "
+            "in progress. Alerts are review signals, not confirmed incidents."
+        )
+        if st.button("Open alerts →", key="overview_start_alerts"):
+            navigate_to("alerts")
+    with right:
+        st.markdown("**Find where damage is concentrated**")
+        st.caption(
+            "Compare damage rates across facilities, carriers, zones and other groups. "
+            "Check each denominator before interpreting a high rate."
+        )
+        if st.button("Explore damage hotspots →", key="overview_start_hotspots"):
+            navigate_to("hotspots")
+
+
 def _render_loss(losses: list[dict]) -> None:
     st.subheader("Estimated synthetic loss")
     if not losses:
@@ -335,11 +358,18 @@ def render() -> None:
         )
         return
 
+    _render_start_here(counts)
+    st.divider()
     _render_kpis(overview, counts)
     st.divider()
     _render_loss(losses)
     st.divider()
     _render_trend(daily, overview["maturity"])
+    st.info(
+        "**How to read this dashboard:** the damage rate counts distinct shipments with "
+        "confirmed damage. Alerts flag statistical changes for review; they do not confirm "
+        "damage or explain its cause. Recent cohorts may be incomplete while reports arrive."
+    )
     st.divider()
     _render_maturity(overview)
     _render_data_quality(quality)

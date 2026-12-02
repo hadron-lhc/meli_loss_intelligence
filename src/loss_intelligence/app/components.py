@@ -131,7 +131,7 @@ def render_sidebar() -> None:
         if key not in st.session_state:
             st.session_state[key] = bounds
         st.sidebar.date_input(
-            "Analysis window (shipment cohort date)",
+            "Shipment creation dates",
             min_value=bounds[0],
             max_value=bounds[1],
             key=key,
@@ -143,39 +143,40 @@ def render_sidebar() -> None:
     else:
         st.sidebar.info("No eligible shipments found in this database.")
 
-    st.sidebar.number_input(
-        "Minimum volume",
-        min_value=1,
-        max_value=100000,
-        value=30,
-        step=10,
-        key="minimum_volume",
-        help=(
-            "Groups below this many eligible shipments are flagged as low volume and are "
-            "not ranked as if they were comparable."
-        ),
-    )
-    st.sidebar.number_input(
-        "Maturity horizon (days)",
-        min_value=0,
-        max_value=180,
-        value=14,
-        step=1,
-        key="maturity_days",
-        help=(
-            "Recent cohorts are split into mature and immature windows so still-arriving "
-            "damage reports do not look like a real decline."
-        ),
-    )
-    st.sidebar.slider(
-        "Confidence level",
-        min_value=0.80,
-        max_value=0.99,
-        value=0.95,
-        step=0.01,
-        key="confidence",
-        help="Confidence level for the Wilson interval on every rate.",
-    )
+    with st.sidebar.expander("Advanced analysis settings", expanded=False):
+        st.number_input(
+            "Minimum group volume",
+            min_value=1,
+            max_value=100000,
+            value=30,
+            step=10,
+            key="minimum_volume",
+            help=(
+                "Groups below this many eligible shipments are flagged as low volume and "
+                "not ranked as if they were comparable."
+            ),
+        )
+        st.number_input(
+            "Maturity horizon (days)",
+            min_value=0,
+            max_value=180,
+            value=14,
+            step=1,
+            key="maturity_days",
+            help=(
+                "Recent cohorts are split into mature and immature windows because damage "
+                "reports can arrive after delivery."
+            ),
+        )
+        st.slider(
+            "Confidence level",
+            min_value=0.80,
+            max_value=0.99,
+            value=0.95,
+            step=0.01,
+            key="confidence",
+            help="Confidence level for the Wilson interval shown with rates.",
+        )
 
     st.sidebar.divider()
     st.sidebar.markdown("**Data freshness**")
