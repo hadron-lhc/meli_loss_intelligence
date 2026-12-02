@@ -17,6 +17,10 @@ DISCLAIMER = (
     "Alerts are review signals, not incident confirmations, fraud findings or carrier "
     "culpability conclusions."
 )
+DAMAGE_RATE_DEFINITION = (
+    "Damage rate = distinct eligible shipments with at least one confirmed package-damage "
+    "incident / distinct eligible shipments."
+)
 
 
 def render_disclaimer() -> None:

@@ -10,9 +10,11 @@ import streamlit as st
 
 from loss_intelligence.app import cache, repository
 from loss_intelligence.app.components import (
+    DAMAGE_RATE_DEFINITION,
     chart_layout,
     current_confidence,
     current_database,
+    current_maturity_days,
     current_minimum_volume,
     current_window,
     empty_state,
@@ -70,7 +72,11 @@ def _previous_period(start_date, end_date):
     return previous_start, previous_end
 
 
-def _display_frame(frame: pd.DataFrame, compare: bool) -> tuple[pd.DataFrame, dict]:
+def _display_frame(
+    frame: pd.DataFrame,
+    compare: bool,
+    confidence: float,
+) -> tuple[pd.DataFrame, dict]:
     display = frame.copy()
     display["ci_text"] = display.apply(lambda row: format_ci(row["ci_low"], row["ci_high"]), axis=1)
     display["volume_flag"] = display["low_volume"].map({True: "Low volume", False: "Comparable"})
@@ -97,7 +103,8 @@ def _display_frame(frame: pd.DataFrame, compare: bool) -> tuple[pd.DataFrame, di
         display["previous_rate_pct"] = display["previous_rate"].apply(
             lambda value: value * 100 if pd.notna(value) else None
         )
-        columns.extend(["previous_rate_pct", "change_pp"])
+        columns.extend(["previous_eligible_shipments", "previous_rate_pct", "change_pp"])
+        column_config["Previous eligible shipments"] = st.column_config.NumberColumn(format="%d")
         column_config["Previous rate"] = st.column_config.NumberColumn(format="%.2f%%")
         column_config["Change (pp)"] = st.column_config.NumberColumn(format="%+.2f pp")
 
@@ -109,10 +116,11 @@ def _display_frame(frame: pd.DataFrame, compare: bool) -> tuple[pd.DataFrame, di
             "incidents": "Incidents",
             "damage_rate_pct": "Damage rate",
             "per_1000": "Per 1,000",
-            "ci_text": "95% CI",
+            "ci_text": f"{confidence:.0%} CI",
             "incident_share_pct": "Incident share",
             "volume_flag": "Volume",
             "previous_rate_pct": "Previous rate",
+            "previous_eligible_shipments": "Previous eligible shipments",
             "change_pp": "Change (pp)",
         }
     )
@@ -305,6 +313,7 @@ def render() -> None:
     start_date, end_date = current_window()
     minimum_volume = current_minimum_volume()
     confidence = current_confidence()
+    maturity_days = current_maturity_days()
 
     scope_type = st.selectbox(
         "Group by",
@@ -346,12 +355,21 @@ def render() -> None:
                 )
                 previous_empty = not previous_rows
                 previous_frame = _hotspot_frame(previous_rows)
-                previous_rates = (
-                    previous_frame.set_index("scope_id")["damage_rate"].to_dict()
-                    if not previous_frame.empty
-                    else {}
+                if previous_frame.empty:
+                    previous_metrics = pd.DataFrame(
+                        columns=["scope_id", "previous_rate", "previous_eligible_shipments"]
+                    ).set_index("scope_id")
+                else:
+                    previous_metrics = previous_frame.set_index("scope_id").rename(
+                        columns={
+                            "damage_rate": "previous_rate",
+                            "eligible_shipments": "previous_eligible_shipments",
+                        }
+                    )
+                frame["previous_rate"] = frame["scope_id"].map(previous_metrics["previous_rate"])
+                frame["previous_eligible_shipments"] = frame["scope_id"].map(
+                    previous_metrics["previous_eligible_shipments"]
                 )
-                frame["previous_rate"] = frame["scope_id"].map(previous_rates)
                 frame["change_pp"] = (frame["damage_rate"] - frame["previous_rate"]) * 100
     except Exception as exc:  # pragma: no cover - surfaced in the UI
         st.error(f"Could not load hotspots: {exc}")
@@ -360,6 +378,10 @@ def render() -> None:
     st.caption(
         f"Window {format_date(start_date)} → {format_date(end_date)} · minimum volume "
         f"{format_int(minimum_volume)} · {int(confidence * 100)}% confidence intervals."
+    )
+    st.caption(
+        f"{DAMAGE_RATE_DEFINITION} The final {maturity_days} days of the selected window "
+        "may have incomplete reporting; these cohorts remain included."
     )
     if frame.empty:
         empty_state("No hotspot groups match the current window.")
@@ -371,7 +393,9 @@ def render() -> None:
         previous_start, previous_end = _previous_period(start_date, end_date)
         st.caption(
             f"Comparison window {format_date(previous_start)} → {format_date(previous_end)}. "
-            "Change is the percentage-point difference in shipment-level damage rate."
+            "Change is the percentage-point difference in shipment-level damage rate. "
+            "Compare both eligible-shipment counts before interpreting a change; a rate "
+            "difference alone does not establish an anomaly."
         )
         if previous_empty:
             st.info(
@@ -380,7 +404,7 @@ def render() -> None:
                 "Narrow the sidebar analysis window to a later sub-range to compare periods."
             )
 
-    display, column_config = _display_frame(frame, compare)
+    display, column_config = _display_frame(frame, compare, confidence)
     st.subheader("All groups")
     st.dataframe(
         display,
@@ -389,14 +413,13 @@ def render() -> None:
         column_config=column_config,
     )
     st.caption(
-        "Damage rate uses distinct affected shipments. Incident share is the share of "
-        "confirmed incidents attributed to the group and is not a rate. Low-volume groups "
-        "remain visible but are not ranked as comparable."
+        "Incident share is the share of confirmed incidents attributed to the group and is "
+        "not a rate. Low-volume groups remain visible but are not ranked as comparable."
     )
 
     low_volume = frame[frame["low_volume"]]
     if not low_volume.empty:
-        low_display, low_config = _display_frame(low_volume, compare)
+        low_display, low_config = _display_frame(low_volume, compare, confidence)
         with st.expander(f"Low-volume groups ({len(low_volume)})"):
             st.dataframe(
                 low_display,

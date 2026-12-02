@@ -94,6 +94,11 @@ def _render_alert_detail(database: str, alert_id) -> None:
         f"priority {priority_label(alert['priority'])} · status {status_label(alert['status'])}"
     )
     st.info(alert["explanation"])
+    st.caption(
+        "This statistical signal is a prompt for review, not a confirmed incident or a cause. "
+        "Check the observed and baseline volumes, inspect the linked evidence, then create an "
+        "investigation if the signal warrants follow-up."
+    )
 
     observed_rate = float(alert["observed_rate"]) if alert["observed_rate"] is not None else None
     baseline_rate = float(alert["baseline_rate"]) if alert["baseline_rate"] is not None else None
@@ -269,6 +274,11 @@ def render() -> None:
         "contributing shipments.",
     )
     show_flash()
+    st.info(
+        "**Suggested review:** select a signal, compare its observed and baseline windows, "
+        "inspect linked shipment evidence, then create an investigation if follow-up is needed. "
+        "An alert alone does not confirm damage or explain its cause."
+    )
     database = current_database()
     range_key = f"alert_generated_range_{database}"
     select_key = f"alert_selected_{database}"
@@ -369,13 +379,22 @@ def render() -> None:
 
     st.caption(
         f"{len(alerts)} alerts match the filters. Generated date range "
-        f"{format_date(generated_start)} → {format_date(generated_end)}."
+        f"{format_date(generated_start)} → {format_date(generated_end)}. "
+        "Ordered by priority, then newest first."
     )
     if not alerts:
         empty_state("No alerts match the current filters.")
         return
 
     frame = _alert_frame(alerts)
+    frame["observed_volume"] = frame.apply(
+        lambda row: (
+            f"{int(row['observed_numerator']):,} / {int(row['observed_denominator']):,}"
+            if pd.notna(row["observed_numerator"]) and pd.notna(row["observed_denominator"])
+            else "—"
+        ),
+        axis=1,
+    )
     st.dataframe(
         frame[
             [
@@ -388,6 +407,7 @@ def render() -> None:
                 "status_text",
                 "score_num",
                 "observed_rate_pct",
+                "observed_volume",
                 "baseline_rate_pct",
                 "investigation_text",
             ]
@@ -402,6 +422,7 @@ def render() -> None:
                 "status_text": "Status",
                 "score_num": "Score",
                 "observed_rate_pct": "Observed rate",
+                "observed_volume": "Observed numerator / denominator",
                 "baseline_rate_pct": "Baseline rate",
                 "investigation_text": "Investigation",
             }

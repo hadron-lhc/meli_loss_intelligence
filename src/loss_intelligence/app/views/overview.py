@@ -8,6 +8,7 @@ import streamlit as st
 
 from loss_intelligence.app import cache
 from loss_intelligence.app.components import (
+    DAMAGE_RATE_DEFINITION,
     chart_layout,
     current_confidence,
     current_database,
@@ -366,9 +367,9 @@ def render() -> None:
     st.divider()
     _render_trend(daily, overview["maturity"])
     st.info(
-        "**How to read this dashboard:** the damage rate counts distinct shipments with "
-        "confirmed damage. Alerts flag statistical changes for review; they do not confirm "
-        "damage or explain its cause. Recent cohorts may be incomplete while reports arrive."
+        f"**How to read this dashboard:** {DAMAGE_RATE_DEFINITION} Alerts flag statistical "
+        "changes for review; they do not confirm damage or explain its cause. Recent cohorts "
+        "may be incomplete while reports arrive."
     )
     st.divider()
     _render_maturity(overview)
